@@ -1,0 +1,244 @@
+# Default values for the OASM Helm chart.
+# This file mirrors the docker-compose setup of https://github.com/oasm-platform/oasm-docker
+# Every component can be tuned independently under its own key below.
+
+global:
+  # Image tag applied to all first-party OASM images (console, api, worker)
+  # unless a component overrides it. Mirrors IMAGE_TAG in docker-compose.
+  imageTag: "latest"
+  # imagePullSecrets applied to every workload.
+  imagePullSecrets: []
+  # Extra labels added to every rendered object.
+  commonLabels: {}
+
+# -----------------------------------------------------------------------------
+# Shared application config (mirrors .env.example)
+# -----------------------------------------------------------------------------
+config:
+  # OASM cloud API key. Also used as WORKER_API_KEY. Stored in a Secret.
+  oasmCloudApiKey: "change_me"
+  # HTTP port the core-api listens on (env PORT). nginx upstream targets this.
+  apiHttpPort: 6277
+  # gRPC port the core-api exposes for workers.
+  apiGrpcPort: 16276
+
+# -----------------------------------------------------------------------------
+# console — frontend served by nginx, proxies /api/ to core-api
+# -----------------------------------------------------------------------------
+console:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: oasm/oasm-console
+    tag: ""            # falls back to global.imageTag when empty
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# core-api — main backend (HTTP + gRPC)
+# -----------------------------------------------------------------------------
+coreApi:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: oasm/oasm-api
+    tag: ""
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+  # rustfs / object storage endpoint config passed to the api.
+  rustfs:
+    endpoint: ""        # defaults to http://<release>-rustfs:9000 when empty
+    accessKey: rustfsadmin
+    secretKey: rustfssecret
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# oasm-worker — scanning workers, connect to core-api over gRPC
+# -----------------------------------------------------------------------------
+worker:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: oasm/oasm-worker
+    tag: ""
+    pullPolicy: IfNotPresent
+  maxConcurrency: 10
+  toolPath: /app/oasm-tools
+  # Size of the emptyDir mounted at toolPath for downloaded pentest tools.
+  toolsVolumeSizeLimit: 2Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# migration — one-shot TypeORM migration job (helm hook: pre-install/pre-upgrade)
+# -----------------------------------------------------------------------------
+migration:
+  enabled: true
+  image:
+    repository: oasm/oasm-api
+    tag: ""             # falls back to global.imageTag
+    pullPolicy: IfNotPresent
+  # Number of times k8s retries the migration Job before failing.
+  backoffLimit: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# postgres — bundled database (StatefulSet). Disable to use an external DB.
+# -----------------------------------------------------------------------------
+postgres:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "17"
+    pullPolicy: IfNotPresent
+  auth:
+    username: postgres
+    password: postgres
+    database: open_asm
+    # External host/port used when postgres.enabled=false.
+    externalHost: ""
+    externalPort: 5432
+  ssl: false
+  persistence:
+    enabled: true
+    size: 8Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+# -----------------------------------------------------------------------------
+# redis — bundled cache/queue (StatefulSet). Disable to use an external Redis.
+# -----------------------------------------------------------------------------
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: alpine
+    pullPolicy: IfNotPresent
+  password: open_asm
+  # Full REDIS_URL override; when empty it is built from the bundled redis.
+  urlOverride: ""
+  persistence:
+    enabled: true
+    size: 4Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+
+# -----------------------------------------------------------------------------
+# rustfs — S3-compatible object storage (StatefulSet)
+# -----------------------------------------------------------------------------
+rustfs:
+  enabled: true
+  image:
+    repository: rustfs/rustfs
+    tag: latest
+    pullPolicy: IfNotPresent
+  accessKey: rustfsadmin
+  secretKey: rustfssecret
+  port: 9000
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+# -----------------------------------------------------------------------------
+# geo-ip-database — GeoIP proxy service
+# -----------------------------------------------------------------------------
+geoip:
+  enabled: true
+  image:
+    repository: ghcr.io/l1ttps/geoip-proxy
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 4360
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# Ingress — exposes the console (and /api via the console's nginx proxy)
+# -----------------------------------------------------------------------------
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: oasm.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}

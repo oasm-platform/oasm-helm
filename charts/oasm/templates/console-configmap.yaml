@@ -1,0 +1,41 @@
+{{- if .Values.console.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "oasm.console.fullname" . }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "console") | nindent 4 }}
+data:
+  default.conf: |
+    upstream core_api {
+        server {{ include "oasm.coreApi.fullname" . }}:{{ .Values.config.apiHttpPort }};
+    }
+
+    server {
+        listen 80;
+        listen [::]:80;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location / {
+            try_files $uri /index.html;
+        }
+
+        error_page 404 /index.html;
+
+        location ~* \.(?:ico|css|js|gif|jpe?g|woff2?|eot|ttf|webp)$ {
+            expires 6M;
+            access_log off;
+            add_header Cache-Control "public";
+        }
+
+        location /api/ {
+            proxy_pass http://core_api;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+{{- end }}

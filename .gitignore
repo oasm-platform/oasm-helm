@@ -1,0 +1,21 @@
+# Local k3d kubeconfig exported by the Makefile
+.k3d-kubeconfig
+*.kubeconfig
+
+# Helm packaging output
+*.tgz
+charts/**/charts/
+charts/**/Chart.lock
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Agent
+CLAUDE.md
+.claude/
+
+# Docs (local only)
+docs/

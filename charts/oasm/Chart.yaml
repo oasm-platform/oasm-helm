@@ -1,0 +1,20 @@
+apiVersion: v2
+name: oasm
+description: Helm chart for the Open Attack Surface Management (OASM) Platform
+type: application
+# Chart version - bump on every chart change (SemVer).
+version: 0.1.0
+# The OASM application version this chart deploys by default. Kept in sync with
+# .Values.global.imageTag; overridable per-component.
+appVersion: "latest"
+home: https://github.com/oasm-platform
+sources:
+  - https://github.com/oasm-platform
+  - https://github.com/oasm-platform/oasm-docker
+keywords:
+  - security
+  - pentest
+  - attack-surface-management
+  - asm
+maintainers:
+  - name: NamDP

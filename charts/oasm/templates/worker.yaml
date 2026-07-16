@@ -1,0 +1,68 @@
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oasm.componentName" (dict "root" . "component" "worker") }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "worker") | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "oasm.componentSelectorLabels" (dict "root" . "component" "worker") | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.worker.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "oasm.componentLabels" (dict "root" . "component" "worker") | nindent 8 }}
+    spec:
+      {{- include "oasm.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "oasm.serviceAccountName" . }}
+      {{- if .Values.coreApi.enabled }}
+      initContainers:
+        {{- include "oasm.waitFor" (dict "name" "wait-core-api" "targets" (list (printf "%s:%v" (include "oasm.coreApi.fullname" .) .Values.config.apiGrpcPort))) | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: worker
+          image: "{{ .Values.worker.image.repository }}:{{ include "oasm.imageTag" (dict "root" . "tag" .Values.worker.image.tag) }}"
+          imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
+          env:
+            - name: WORKER_GRPC_HOST
+              value: {{ include "oasm.coreApi.fullname" . | quote }}
+            - name: WORKER_GRPC_PORT
+              value: {{ .Values.config.apiGrpcPort | quote }}
+            - name: WORKER_MAX_CONCURRENCY
+              value: {{ .Values.worker.maxConcurrency | quote }}
+            - name: WORKER_TOOL_PATH
+              value: {{ .Values.worker.toolPath | quote }}
+            - name: WORKER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "oasm.secretName" . }}
+                  key: OASM_CLOUD_APIKEY
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            - name: tools
+              mountPath: {{ .Values.worker.toolPath }}
+      volumes:
+        - name: tools
+          emptyDir:
+            sizeLimit: {{ .Values.worker.toolsVolumeSizeLimit }}
+      {{- with .Values.worker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

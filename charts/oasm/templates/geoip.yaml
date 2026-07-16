@@ -1,0 +1,83 @@
+{{- if .Values.geoip.enabled }}
+{{- if .Values.geoip.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "oasm.geoip.fullname" . }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "geoip") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.geoip.persistence.accessMode }}
+  {{- if .Values.geoip.persistence.storageClass }}
+  storageClassName: {{ .Values.geoip.persistence.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.geoip.persistence.size }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oasm.geoip.fullname" . }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "geoip") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.geoip.port }}
+      targetPort: http
+  selector:
+    {{- include "oasm.componentSelectorLabels" (dict "root" . "component" "geoip") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oasm.geoip.fullname" . }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "geoip") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oasm.componentSelectorLabels" (dict "root" . "component" "geoip") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "oasm.componentLabels" (dict "root" . "component" "geoip") | nindent 8 }}
+    spec:
+      {{- include "oasm.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "oasm.serviceAccountName" . }}
+      containers:
+        - name: geoip
+          image: "{{ .Values.geoip.image.repository }}:{{ .Values.geoip.image.tag }}"
+          imagePullPolicy: {{ .Values.geoip.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.geoip.port }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 12
+          resources:
+            {{- toYaml .Values.geoip.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+      volumes:
+        - name: data
+          {{- if .Values.geoip.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "oasm.geoip.fullname" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+{{- end }}

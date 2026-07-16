@@ -1,0 +1,79 @@
+{{- if .Values.rustfs.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oasm.rustfs.fullname" . }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "rustfs") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.rustfs.port }}
+      targetPort: http
+  selector:
+    {{- include "oasm.componentSelectorLabels" (dict "root" . "component" "rustfs") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "oasm.rustfs.fullname" . }}
+  labels:
+    {{- include "oasm.componentLabels" (dict "root" . "component" "rustfs") | nindent 4 }}
+spec:
+  serviceName: {{ include "oasm.rustfs.fullname" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "oasm.componentSelectorLabels" (dict "root" . "component" "rustfs") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "oasm.componentLabels" (dict "root" . "component" "rustfs") | nindent 8 }}
+    spec:
+      {{- include "oasm.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "oasm.serviceAccountName" . }}
+      containers:
+        - name: rustfs
+          image: "{{ .Values.rustfs.image.repository }}:{{ .Values.rustfs.image.tag }}"
+          imagePullPolicy: {{ .Values.rustfs.image.pullPolicy }}
+          args: ["/data"]
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "oasm.secretName" . }}
+                  key: RUSTFS_ACCESS_KEY
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "oasm.secretName" . }}
+                  key: RUSTFS_SECRET_KEY
+          ports:
+            - name: http
+              containerPort: {{ .Values.rustfs.port }}
+          resources:
+            {{- toYaml .Values.rustfs.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      {{- if not .Values.rustfs.persistence.enabled }}
+      volumes:
+        - name: data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.rustfs.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - {{ .Values.rustfs.persistence.accessMode }}
+        {{- if .Values.rustfs.persistence.storageClass }}
+        storageClassName: {{ .Values.rustfs.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.rustfs.persistence.size }}
+  {{- end }}
+{{- end }}
