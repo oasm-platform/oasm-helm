@@ -1,40 +1,48 @@
 # Default values for the OASM Helm chart.
 # This file mirrors the docker-compose setup of https://github.com/oasm-platform/oasm-docker
 # Every component can be tuned independently under its own key below.
+#
+# Comments use the helm-docs convention (`# -- <description>`) so the Parameters
+# tables in README.md can be regenerated with:
+#   helm-docs --chart-search-root charts
 
+## Global
 global:
-  # Image tag applied to all first-party OASM images (console, api, worker)
-  # unless a component overrides it. Mirrors IMAGE_TAG in docker-compose.
+  # -- Image tag applied to all first-party OASM images (console, api, worker) unless a component sets its own `image.tag`. Mirrors IMAGE_TAG in docker-compose.
   imageTag: "latest"
-  # imagePullSecrets applied to every workload.
+  # -- Image pull secrets applied to every workload (list of `{name: <secret>}`).
   imagePullSecrets: []
-  # Extra labels added to every rendered object.
+  # -- Extra labels added to every rendered object.
   commonLabels: {}
 
-# -----------------------------------------------------------------------------
-# Shared application config (mirrors .env.example)
-# -----------------------------------------------------------------------------
+## Shared application config (mirrors .env.example)
 config:
-  # OASM cloud API key. Also used as WORKER_API_KEY. Stored in a Secret.
+  # -- OASM cloud API key. Also reused as the worker's `WORKER_API_KEY`. Stored in a Secret. CHANGE THIS.
   oasmCloudApiKey: "change_me"
-  # HTTP port the core-api listens on (env PORT). nginx upstream targets this.
+  # -- HTTP port the core-api listens on (env `PORT`). The console nginx upstream targets this port.
   apiHttpPort: 6277
-  # gRPC port the core-api exposes for workers.
+  # -- gRPC port the core-api exposes for workers to connect to.
   apiGrpcPort: 16276
 
-# -----------------------------------------------------------------------------
-# console — frontend served by nginx, proxies /api/ to core-api
-# -----------------------------------------------------------------------------
+## Console — frontend served by nginx, proxies `/api/` to core-api
 console:
+  # -- Deploy the console component.
   enabled: true
+  # -- Number of console replicas.
   replicaCount: 1
   image:
+    # -- Console image repository.
     repository: oasm/oasm-console
-    tag: ""            # falls back to global.imageTag when empty
+    # -- Console image tag. Falls back to `global.imageTag` when empty.
+    tag: ""
+    # -- Console image pull policy.
     pullPolicy: IfNotPresent
   service:
+    # -- Console Service type.
     type: ClusterIP
+    # -- Console Service port.
     port: 80
+  # -- Console resource requests/limits.
   resources:
     requests:
       cpu: 50m
@@ -42,28 +50,39 @@ console:
     limits:
       cpu: 250m
       memory: 128Mi
+  # -- Annotations added to console pods.
   podAnnotations: {}
+  # -- Node selector for console pods.
   nodeSelector: {}
+  # -- Tolerations for console pods.
   tolerations: []
+  # -- Affinity rules for console pods.
   affinity: {}
 
-# -----------------------------------------------------------------------------
-# core-api — main backend (HTTP + gRPC)
-# -----------------------------------------------------------------------------
+## Core API — main backend (HTTP + gRPC)
 coreApi:
+  # -- Deploy the core-api component.
   enabled: true
+  # -- Number of core-api replicas.
   replicaCount: 1
   image:
+    # -- core-api image repository.
     repository: oasm/oasm-api
+    # -- core-api image tag. Falls back to `global.imageTag` when empty.
     tag: ""
+    # -- core-api image pull policy.
     pullPolicy: IfNotPresent
   service:
+    # -- core-api Service type (exposes both http `config.apiHttpPort` and grpc `config.apiGrpcPort`).
     type: ClusterIP
-  # rustfs / object storage endpoint config passed to the api.
   rustfs:
-    endpoint: ""        # defaults to http://<release>-rustfs:9000 when empty
+    # -- Object-storage endpoint passed to the api. Defaults to `http://<release>-rustfs:9000` when empty.
+    endpoint: ""
+    # -- Object-storage access key given to the api.
     accessKey: rustfsadmin
+    # -- Object-storage secret key given to the api.
     secretKey: rustfssecret
+  # -- core-api resource requests/limits.
   resources:
     requests:
       cpu: 250m
@@ -71,25 +90,35 @@ coreApi:
     limits:
       cpu: "1"
       memory: 1Gi
+  # -- Annotations added to core-api pods.
   podAnnotations: {}
+  # -- Node selector for core-api pods.
   nodeSelector: {}
+  # -- Tolerations for core-api pods.
   tolerations: []
+  # -- Affinity rules for core-api pods.
   affinity: {}
 
-# -----------------------------------------------------------------------------
-# oasm-worker — scanning workers, connect to core-api over gRPC
-# -----------------------------------------------------------------------------
+## Worker — scanning workers, connect to core-api over gRPC
 worker:
+  # -- Deploy the worker component.
   enabled: true
+  # -- Number of worker replicas (scanning concurrency scales with this).
   replicaCount: 3
   image:
+    # -- worker image repository.
     repository: oasm/oasm-worker
+    # -- worker image tag. Falls back to `global.imageTag` when empty.
     tag: ""
+    # -- worker image pull policy.
     pullPolicy: IfNotPresent
+  # -- Max concurrent jobs per worker (`WORKER_MAX_CONCURRENCY`).
   maxConcurrency: 10
+  # -- Path inside the worker where pentest tools are downloaded (`WORKER_TOOL_PATH`).
   toolPath: /app/oasm-tools
-  # Size of the emptyDir mounted at toolPath for downloaded pentest tools.
+  # -- Size limit of the emptyDir mounted at `worker.toolPath`.
   toolsVolumeSizeLimit: 2Gi
+  # -- worker resource requests/limits.
   resources:
     requests:
       cpu: 250m
@@ -97,22 +126,29 @@ worker:
     limits:
       cpu: "2"
       memory: 2Gi
+  # -- Annotations added to worker pods.
   podAnnotations: {}
+  # -- Node selector for worker pods.
   nodeSelector: {}
+  # -- Tolerations for worker pods.
   tolerations: []
+  # -- Affinity rules for worker pods.
   affinity: {}
 
-# -----------------------------------------------------------------------------
-# migration — one-shot TypeORM migration job (helm hook: pre-install/pre-upgrade)
-# -----------------------------------------------------------------------------
+## Migration — one-shot TypeORM migration Job (Helm post-install/post-upgrade hook)
 migration:
+  # -- Run the database migration hook. Disable only if migrations are applied out-of-band.
   enabled: true
   image:
+    # -- migration image repository (same image as core-api).
     repository: oasm/oasm-api
-    tag: ""             # falls back to global.imageTag
+    # -- migration image tag. Falls back to `global.imageTag` when empty.
+    tag: ""
+    # -- migration image pull policy.
     pullPolicy: IfNotPresent
-  # Number of times k8s retries the migration Job before failing.
+  # -- Number of times Kubernetes retries the migration Job before failing the release.
   backoffLimit: 3
+  # -- migration resource requests/limits.
   resources:
     requests:
       cpu: 100m
@@ -121,28 +157,40 @@ migration:
       cpu: "1"
       memory: 512Mi
 
-# -----------------------------------------------------------------------------
-# postgres — bundled database (StatefulSet). Disable to use an external DB.
-# -----------------------------------------------------------------------------
+## Postgres — bundled database (StatefulSet). Disable to use an external DB.
 postgres:
+  # -- Deploy the bundled PostgreSQL. Set `false` to use an external database (then set `auth.externalHost`).
   enabled: true
   image:
+    # -- PostgreSQL image repository.
     repository: postgres
+    # -- PostgreSQL image tag.
     tag: "17"
+    # -- PostgreSQL image pull policy.
     pullPolicy: IfNotPresent
   auth:
+    # -- Database username.
     username: postgres
+    # -- Database password (stored in a Secret). CHANGE THIS.
     password: postgres
+    # -- Database name.
     database: open_asm
-    # External host/port used when postgres.enabled=false.
+    # -- External DB host, used only when `postgres.enabled=false`.
     externalHost: ""
+    # -- External DB port, used only when `postgres.enabled=false`.
     externalPort: 5432
+  # -- Whether the api connects to Postgres with SSL (`POSTGRES_SSL`).
   ssl: false
   persistence:
+    # -- Use a PersistentVolumeClaim for Postgres data (`false` = emptyDir, data lost on restart).
     enabled: true
+    # -- Size of the Postgres PVC.
     size: 8Gi
+    # -- StorageClass for the Postgres PVC. Empty uses the cluster default.
     storageClass: ""
+    # -- Access mode for the Postgres PVC.
     accessMode: ReadWriteOnce
+  # -- Postgres resource requests/limits.
   resources:
     requests:
       cpu: 250m
@@ -151,23 +199,31 @@ postgres:
       cpu: "1"
       memory: 1Gi
 
-# -----------------------------------------------------------------------------
-# redis — bundled cache/queue (StatefulSet). Disable to use an external Redis.
-# -----------------------------------------------------------------------------
+## Redis — bundled cache/queue (StatefulSet). Disable to use an external Redis.
 redis:
+  # -- Deploy the bundled Redis. Set `false` to use an external Redis (then set `redis.urlOverride`).
   enabled: true
   image:
+    # -- Redis image repository.
     repository: redis
+    # -- Redis image tag.
     tag: alpine
+    # -- Redis image pull policy.
     pullPolicy: IfNotPresent
+  # -- Redis password (stored in a Secret). CHANGE THIS.
   password: open_asm
-  # Full REDIS_URL override; when empty it is built from the bundled redis.
+  # -- Full `REDIS_URL` override. When empty it is built as `redis://:<password>@<release>-redis:6379/0`. Required when `redis.enabled=false`.
   urlOverride: ""
   persistence:
+    # -- Use a PersistentVolumeClaim for Redis data.
     enabled: true
+    # -- Size of the Redis PVC.
     size: 4Gi
+    # -- StorageClass for the Redis PVC. Empty uses the cluster default.
     storageClass: ""
+    # -- Access mode for the Redis PVC.
     accessMode: ReadWriteOnce
+  # -- Redis resource requests/limits.
   resources:
     requests:
       cpu: 250m
@@ -176,23 +232,33 @@ redis:
       cpu: "1"
       memory: 1536Mi
 
-# -----------------------------------------------------------------------------
-# rustfs — S3-compatible object storage (StatefulSet)
-# -----------------------------------------------------------------------------
+## RustFS — S3-compatible object storage (StatefulSet)
 rustfs:
+  # -- Deploy the bundled RustFS object storage.
   enabled: true
   image:
+    # -- RustFS image repository.
     repository: rustfs/rustfs
+    # -- RustFS image tag.
     tag: latest
+    # -- RustFS image pull policy.
     pullPolicy: IfNotPresent
+  # -- RustFS access key (stored in a Secret). CHANGE THIS.
   accessKey: rustfsadmin
+  # -- RustFS secret key (stored in a Secret). CHANGE THIS.
   secretKey: rustfssecret
+  # -- RustFS service/container port.
   port: 9000
   persistence:
+    # -- Use a PersistentVolumeClaim for RustFS data.
     enabled: true
+    # -- Size of the RustFS PVC.
     size: 10Gi
+    # -- StorageClass for the RustFS PVC. Empty uses the cluster default.
     storageClass: ""
+    # -- Access mode for the RustFS PVC.
     accessMode: ReadWriteOnce
+  # -- RustFS resource requests/limits.
   resources:
     requests:
       cpu: 100m
@@ -201,21 +267,29 @@ rustfs:
       cpu: "1"
       memory: 1Gi
 
-# -----------------------------------------------------------------------------
-# geo-ip-database — GeoIP proxy service
-# -----------------------------------------------------------------------------
+## GeoIP — GeoIP proxy service
 geoip:
+  # -- Deploy the GeoIP proxy component.
   enabled: true
   image:
+    # -- GeoIP image repository.
     repository: ghcr.io/l1ttps/geoip-proxy
+    # -- GeoIP image tag.
     tag: latest
+    # -- GeoIP image pull policy.
     pullPolicy: IfNotPresent
+  # -- GeoIP service/container port.
   port: 4360
   persistence:
+    # -- Use a PersistentVolumeClaim for the GeoIP database.
     enabled: true
+    # -- Size of the GeoIP PVC.
     size: 2Gi
+    # -- StorageClass for the GeoIP PVC. Empty uses the cluster default.
     storageClass: ""
+    # -- Access mode for the GeoIP PVC.
     accessMode: ReadWriteOnce
+  # -- GeoIP resource requests/limits.
   resources:
     requests:
       cpu: 50m
@@ -224,21 +298,28 @@ geoip:
       cpu: 500m
       memory: 512Mi
 
-# -----------------------------------------------------------------------------
-# Ingress — exposes the console (and /api via the console's nginx proxy)
-# -----------------------------------------------------------------------------
+## Ingress — exposes the console (and `/api` via the console's nginx proxy)
 ingress:
+  # -- Create an Ingress for the console.
   enabled: false
+  # -- IngressClass name (e.g. `nginx`, `traefik`). Empty uses the cluster default class.
   className: ""
+  # -- Annotations added to the Ingress object.
   annotations: {}
+  # -- Ingress hosts and their paths.
   hosts:
     - host: oasm.local
       paths:
         - path: /
           pathType: Prefix
+  # -- Ingress TLS configuration (list of `{secretName, hosts}`).
   tls: []
 
+## ServiceAccount
 serviceAccount:
+  # -- Create a ServiceAccount for all OASM workloads.
   create: true
+  # -- Name of the ServiceAccount. Generated from the release name when empty.
   name: ""
+  # -- Annotations added to the ServiceAccount.
   annotations: {}
